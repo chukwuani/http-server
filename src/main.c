@@ -62,7 +62,7 @@ int main()
 	accept(server_fd, (struct sockaddr *)&client_addr, &client_addr_len);
 	printf("Client connected\n");
 
-	printf("HTTP/1.1 200 OK\r\n\r\n");
+	send(server_fd, "HTTP/1.1 200 OK\r\n\r\n", strlen("HTTP/1.1 200 OK\r\n\r\n"), 0);
 
 	close(server_fd);
 
