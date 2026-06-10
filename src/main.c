@@ -7,6 +7,8 @@
 #include <errno.h>
 #include <unistd.h>
 
+#define BUFFER 1024 * 4
+
 int main()
 {
 	// Disable output buffering
@@ -16,9 +18,8 @@ int main()
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
 	printf("Logs from your program will appear here!\n");
 
-	// TODO: Uncomment the code below to pass the first stage
-
-	int server_fd, client_addr_len;
+	int server_fd;
+	int client_addr_len;
 	struct sockaddr_in client_addr;
 
 	server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -62,7 +63,22 @@ int main()
 	int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &client_addr_len);
 	printf("Client connected\n");
 
-	send(client_fd, "HTTP/1.1 200 OK\r\n\r\n", strlen("HTTP/1.1 200 OK\r\n\r\n"), 0);
+	char *response = "HTTP/1.1 200 OK\r\n\r\n";
+	char read_buffer[BUFFER];
+
+	ssize_t status_read = recv(client_fd, read_buffer, BUFFER, 0);
+	if (status_read == -1)
+	{
+		printf("Reciving data from client failed: %s \n", strerror(errno));
+		return 1;
+	}
+
+	printf("Read Buffer: %s", read_buffer);
+
+	if (strstr(read_buffer, "GET / ") == NULL)
+		response = "HTTP/1.1 404 Not Found\r\n\r\n";
+
+	send(client_fd, response, strlen(response), 0);
 
 	close(client_fd);
 	close(server_fd);
