@@ -1,5 +1,3 @@
-[![progress-banner](https://backend.codecrafters.io/progress/http-server/2093fbbb-b006-47f8-8051-236f2de5f14e)](https://app.codecrafters.io/users/chukwuani?r=2qF)
-
 This is a starting point for C solutions to the
 ["Build Your Own HTTP server" Challenge](https://app.codecrafters.io/courses/http-server/overview).
 
@@ -14,24 +12,9 @@ and more.
 **Note**: If you're viewing this repo on GitHub, head over to
 [codecrafters.io](https://codecrafters.io) to try the challenge.
 
-# Passing the first stage
+## Features
 
-The entry point for your HTTP server implementation is in `src/main.c`. Study
-and uncomment the relevant code, and then run the command below to execute the
-tests on our servers:
-
-```sh
-codecrafters submit
-```
-
-Time to move on to the next stage!
-
-# Stage 2 & beyond
-
-Note: This section is for stages 2 and beyond.
-
-1. Ensure you have `cmake` installed locally
-1. Run `./your_program.sh` to run your program, which is implemented in
-   `src/main.c`.
-1. Run `codecrafters submit` to submit your solution to CodeCrafters. Test
-   output will be streamed to your terminal.
+- [ ] Serve static files from a directory
+- [x] Handle multiple clients concurrently
+- [x] Support HTTP/1.1 persistent connections
+- [x] Support gzip compression for responses
