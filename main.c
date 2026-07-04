@@ -14,6 +14,14 @@
 
 typedef struct
 {
+	char status[64];
+	char headers[BUFFER];
+	unsigned char body[BUFFER * 2];
+	size_t body_len;
+} response_t;
+
+typedef struct
+{
 	char method[BUFFER];
 	char url[BUFFER];
 	char accept_encoding[BUFFER];
@@ -30,6 +38,7 @@ void trim_trailing_comma(char *str)
 		len--;
 	}
 }
+
 
 void parse_request(const char *request_str, request_t *request)
 {
@@ -212,7 +221,7 @@ int main()
 	setbuf(stdout, NULL);
 	setbuf(stderr, NULL);
 
-	printf("Logs from your program will appear here!\n");
+	// printf("Logs from your program will appear here!\n");
 
 	pid_t child_pid;
 	int client_fd;
@@ -250,117 +259,110 @@ int main()
 					exit(1);
 				}
 
+				if (read_status == 0)
+				{
+					printf("Client closed the connection.\n");
+					close(client_fd);
+					exit(0);
+				}
+
 				read_buffer[read_status] = '\0';
 
-				printf("Received request:\n%s\n", read_buffer);
+				// printf("Received request:\n%s\n", read_buffer);
 
 				request_t request = {0};
 				parse_request(read_buffer, &request);
 
-				char response[BUFFER * 2] = {0};
-				size_t response_len = 0;
+				response_t response = {0};
 
 				if (strlen(request.method) == 0 || strlen(request.url) == 0)
 				{
-					strcpy(response, "HTTP/1.1 400 Bad Request\r\n\r\n");
-					send(client_fd, response, strlen(response), 0);
-					close(client_fd);
-					exit(1);
+					strcpy(response.status, "HTTP/1.1 400 Bad Request");
 				}
-
-				if (strcmp(request.method, "GET") != 0)
+				else if (strcmp(request.method, "GET") != 0)
 				{
-					strcpy(response, "HTTP/1.1 405 Method Not Allowed\r\n\r\n");
+					strcpy(response.status, "HTTP/1.1 405 Method Not Allowed");
 				}
 				else if (strcmp(request.url, "/") == 0)
 				{
-					strcpy(response, "HTTP/1.1 200 OK\r\n\r\n");
+					strcpy(response.status, "HTTP/1.1 200 OK");
 				}
 				else if (strncmp(request.url, "/echo/", 6) == 0)
 				{
-					char *echo_response = request.url + 6;
-					int has_accept_encoding = strlen(request.accept_encoding) > 0;
+					char *echo_str = request.url + 6;
 					int supports_compression = 0;
 
-					if (has_accept_encoding)
+					if (strlen(request.accept_encoding) > 0)
 					{
 						char *ae_token = strtok(request.accept_encoding, " ");
-
 						while (ae_token)
 						{
 							trim_trailing_comma(ae_token);
-
 							if (strcmp(ae_token, COMPRESSION_SCHEME) == 0)
 							{
 								supports_compression = 1;
-								printf("Client accepts encoding token:%s\n", ae_token);
 								break;
 							}
-
 							ae_token = strtok(NULL, " ");
 						}
 					}
 
+					strcpy(response.status, "HTTP/1.1 200 OK");
+
 					if (supports_compression)
 					{
-						unsigned char compressed[BUFFER * 2];
-						size_t compressed_len = sizeof(compressed);
-
-						if (gzip_compress((unsigned char *)echo_response, strlen(echo_response),
-										  compressed, &compressed_len) == 0)
+						size_t compressed_len = sizeof(response.body);
+						if (gzip_compress((unsigned char *)echo_str, strlen(echo_str), response.body, &compressed_len) == 0)
 						{
-							int header_len = snprintf(response, BUFFER * 2,
-													  "HTTP/1.1 200 OK\r\nContent-Encoding: %s\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\n\r\n",
-													  COMPRESSION_SCHEME, compressed_len);
-
-							memcpy(response + header_len, compressed, compressed_len);
-							response_len = (size_t)header_len + compressed_len;
+							strcat(response.headers, "Content-Encoding: gzip\r\n");
+							response.body_len = compressed_len;
 						}
 						else
 						{
-							snprintf(response, BUFFER * 2,
-									 "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\n\r\n%s",
-									 strlen(echo_response), echo_response);
+							memcpy(response.body, echo_str, strlen(echo_str));
+							response.body_len = strlen(echo_str);
 						}
 					}
 					else
 					{
-						snprintf(response, sizeof(response),
-								 "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\n\r\n%s",
-								 strlen(echo_response), echo_response);
+						memcpy(response.body, echo_str, strlen(echo_str));
+						response.body_len = strlen(echo_str);
 					}
+
+					strcat(response.headers, "Content-Type: text/plain\r\n");
+					char cl[64];
+					snprintf(cl, sizeof(cl), "Content-Length: %zu\r\n", response.body_len);
+					strcat(response.headers, cl);
 				}
 				else if (strcmp(request.url, "/user-agent") == 0)
 				{
-					int has_user_agent = strlen(request.user_agent) > 0;
-
-					if (has_user_agent)
+					if (strlen(request.user_agent) > 0)
 					{
-						snprintf(response, sizeof(response),
-								 "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\n\r\n%s",
-								 strlen(request.user_agent), request.user_agent);
+						strcpy(response.status, "HTTP/1.1 200 OK");
+						memcpy(response.body, request.user_agent, strlen(request.user_agent));
+						response.body_len = strlen(request.user_agent);
+						strcat(response.headers, "Content-Type: text/plain\r\n");
+						char cl[64];
+						snprintf(cl, sizeof(cl), "Content-Length: %zu\r\n", response.body_len);
+						strcat(response.headers, cl);
 					}
 					else
 					{
-						strcpy(response, "HTTP/1.1 404 Not Found\r\n\r\n");
+						strcpy(response.status, "HTTP/1.1 404 Not Found");
 					}
 				}
 				else
 				{
-					strcpy(response, "HTTP/1.1 404 Not Found\r\n\r\n");
+					strcpy(response.status, "HTTP/1.1 404 Not Found");
 				}
 
 				if (request.closed)
-				{
-					printf("Client requested connection close. Closing connection.\n");
-					snprintf(response, sizeof(response),
-							 "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 19\r\nConnection: close\r\n\r\n");
-				}
+					strcat(response.headers, "Connection: close\r\n");
 
-				if (response_len == 0)
-					response_len = strlen(response);
-
-				send(client_fd, response, response_len, 0);
+				char wire[BUFFER * 3];
+				int header_len = snprintf(wire, sizeof(wire), "%s\r\n%s\r\n", response.status, response.headers);
+				memcpy(wire + header_len, response.body, response.body_len);
+				send(client_fd, wire, (size_t)header_len + response.body_len, 0);
 
 				if (request.closed)
 				{
